@@ -57,8 +57,9 @@ test('calendar days are automatic and replace previous manual day counts without
   const app = loadSimple();
   app.toggle();
   app.submit('simpleGoalForm', { goal: 10000 });
-  const days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-  assert.equal(app.node('simpleDaily').textContent, '$' + (Math.ceil(10000 / days * 100) / 100).toFixed(2) + ' / day');
+  const now = new Date();
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  assert.equal(app.node('simpleDaily').textContent, '$' + (Math.ceil(10000 / daysLeft * 100) / 100).toFixed(2) + ' / day');
   assert.equal(app.record().goal, 10000);
   for (const [year, month, expected] of [[2026, 11, 31], [2027, 1, 28], [2028, 1, 29], [2027, 3, 30]]) {
     const record = app.context.normaliseSimpleRecord({ goal: 1000, days: 20, collected: 250 }, new Date(year, month, 1));
@@ -67,6 +68,17 @@ test('calendar days are automatic and replace previous manual day counts without
   }
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(!html.slice(html.indexOf('id="simpleTracker"'), html.indexOf('id="detailedTracker"')).includes('name="days"'));
+});
+
+test('daily target divides the remaining monthly goal by calendar days left, including today', () => {
+  const { context, node } = loadSimple();
+  const now = new Date(2026, 11, 2);
+  vm.runInContext('simpleMonth = "2026-12"; simpleRecord = { goal: 9424, days: 31, collected: 0, entries: {} };', context);
+  context.renderSimpleTotals(now);
+  assert.equal(node('simpleDaily').textContent, '$314.14 / day');
+  vm.runInContext('simpleRecord.collected = 200', context);
+  context.renderSimpleTotals(now);
+  assert.equal(node('simpleDaily').textContent, '$307.47 / day');
 });
 
 test('collection additions preserve cents and daily records across reloads and mode switches', () => {

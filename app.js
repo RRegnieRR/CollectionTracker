@@ -967,7 +967,8 @@ function refreshSimpleMonth(now = new Date()) {
 
 function renderSimpleTotals(now = new Date()) {
   const { goal, days, collected } = simpleRecord;
-  const daily = Math.ceil(goal / days * 100) / 100;
+  const remainingDays = Math.max(1, days - now.getDate() + 1);
+  const daily = Math.ceil(Math.max(0, goal - collected) / remainingDays * 100) / 100;
   const today = amount(simpleRecord.entries[`${simpleMonth}-${now.getDate()}`]);
   const progress = goal ? Math.min(100, collected / goal * 100) : 0;
   const completed = goal > 0 && collected >= goal;
