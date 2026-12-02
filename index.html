@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f5f5f7" />
   <title>Collection Tracker</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=cash-dollar" />
-  <link rel="stylesheet" href="styles.css?v=simple-mode" />
+  <link rel="stylesheet" href="styles.css?v=simple-guides" />
   <link rel="stylesheet" href="settings.css?v=tier-unlock-badges" />
 </head>
 <body>
@@ -20,16 +20,25 @@
       <p class="eyebrow" id="simpleMonth"></p>
       <form id="simpleGoalForm" class="simple-form">
         <label>Monthly goal (USD)<input name="goal" type="number" min="0.01" step="0.01" required /></label>
-        <label>Days this month<input name="days" type="number" min="1" max="31" step="1" required /></label>
         <button class="secondary-button" type="submit">Save goal</button>
       </form>
       <div class="simple-summary" aria-live="polite">
+        <p class="simple-target-label">Daily target · USD</p>
         <h2 id="simpleDaily"></h2>
-        <p id="simpleProgress"></p>
+        <progress class="simple-meter" id="simpleTodayMeter" max="100" value="0" aria-label="Today's collection progress"></progress>
+        <p id="simpleTodayGuide"></p>
+      </div>
+      <div class="simple-month-progress" aria-live="polite">
+        <div class="simple-progress-heading"><span>This month</span><strong id="simplePercent">0%</strong></div>
+        <progress class="simple-meter" id="simpleMonthMeter" max="100" value="0" aria-label="Monthly collection progress"></progress>
+        <div class="simple-totals">
+          <div><span>Collected · USD</span><strong id="simpleCollected">$0.00</strong></div>
+          <div><span>Still needed · USD</span><strong id="simpleRemaining">$0.00</strong></div>
+        </div>
       </div>
       <form id="simpleCollectionForm" class="simple-form">
         <label>Add collected (USD)<input name="collection" type="number" min="0.01" step="0.01" placeholder="0.00" required /></label>
-        <button class="primary-button" type="submit">Add collection</button>
+        <button class="primary-button" type="submit">+ Add collection</button>
       </form>
       <p id="simpleStatus" role="status"></p>
       <p class="simple-storage">Saved on this device</p>
@@ -138,6 +147,6 @@
       <div class="modal-actions"><span id="settingsStatus" role="status" aria-live="polite"></span><button class="secondary-button" id="cancelModal" type="button">Cancel</button><button class="primary-button" type="submit">Save</button></div>
     </form>
   </div>
-  <script src="app.js?v=simple-mode"></script>
+  <script src="app.js?v=simple-guides"></script>
 </body>
 </html>

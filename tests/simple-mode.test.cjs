@@ -11,7 +11,8 @@ function loadSimple(seed = {}) {
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, {
       hidden: true, attributes: {}, listeners: {},
-      elements: Object.fromEntries(['goal', 'days', 'collection'].map((name) => [name, { value: '', valueAsNumber: NaN }])),
+      classList: { toggle() {} },
+      elements: Object.fromEntries(['goal', 'collection'].map((name) => [name, { value: '', valueAsNumber: NaN }])),
       reset() { Object.values(this.elements).forEach((field) => { field.value = ''; field.valueAsNumber = NaN; }); },
       setAttribute(key, value) { this.attributes[key] = value; },
       addEventListener(name, handler) { this.listeners[name] = handler; }
@@ -48,38 +49,49 @@ test('toggle selects the simple view and remembers the choice', () => {
   assert.equal(app.node('detailedTracker').hidden, false);
 });
 
-test('goal divided by days sets the daily target without commission or currency conversion', () => {
+test('calendar days are automatic and replace previous manual day counts without losing totals', () => {
   const app = loadSimple();
   app.toggle();
-  app.submit('simpleGoalForm', { goal: 10000, days: 20 });
-  assert.equal(app.node('simpleDaily').textContent, '$500.00 / day');
+  app.submit('simpleGoalForm', { goal: 10000 });
+  const days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  assert.equal(app.node('simpleDaily').textContent, '$' + (Math.ceil(10000 / days * 100) / 100).toFixed(2) + ' / day');
   assert.equal(app.record().goal, 10000);
-  app.submit('simpleGoalForm', { goal: 10000, days: 0 });
-  assert.equal(app.record().days, 20);
+  for (const [year, month, expected] of [[2026, 11, 31], [2027, 1, 28], [2028, 1, 29], [2027, 3, 30]]) {
+    const record = app.context.normaliseSimpleRecord({ goal: 1000, days: 20, collected: 250 }, new Date(year, month, 1));
+    assert.equal(record.days, expected);
+    assert.equal(record.collected, 250);
+  }
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(!html.slice(html.indexOf('id="simpleTracker"'), html.indexOf('id="detailedTracker"')).includes('name="days"'));
 });
 
 test('collection additions preserve cents and daily records across reloads and mode switches', () => {
   const detailedKey = 'collection-tracker-web-v1';
   const app = loadSimple({ [detailedKey]: '{"today":811}' });
   app.toggle();
-  app.submit('simpleGoalForm', { goal: 1000, days: 20 });
+  app.submit('simpleGoalForm', { goal: 1000 });
   app.submit('simpleCollectionForm', { collection: 100.10 });
   app.submit('simpleCollectionForm', { collection: 20.20 });
   assert.equal(app.record().collected, 120.30);
   assert.equal(Object.values(app.record().entries)[0], 120.30);
-  assert.match(app.node('simpleProgress').textContent, /\$879.70 left/);
+  assert.equal(app.node('simpleRemaining').textContent, '$879.70');
+  assert.equal(app.node('simplePercent').textContent, '12%');
+  assert.equal(app.node('simpleMonthMeter').value, 12.03);
+  assert.match(app.node('simpleTodayGuide').textContent, /Daily target reached/);
   assert.equal(app.storage.get(detailedKey), '{"today":811}');
   app.toggle(); app.toggle();
   const reloaded = loadSimple(Object.fromEntries(app.storage));
   assert.equal(reloaded.record().collected, 120.30);
   reloaded.submit('simpleCollectionForm', { collection: 1000 });
-  assert.match(reloaded.node('simpleProgress').textContent, /\$0.00 left/);
+  assert.equal(reloaded.node('simpleRemaining').textContent, '$0.00');
+  assert.equal(reloaded.node('simpleMonthMeter').value, 100);
+  assert.match(reloaded.node('simpleTodayGuide').textContent, /Monthly goal reached/);
 });
 
 test('each month starts fresh while prior monthly records remain stored', () => {
   const app = loadSimple();
   app.toggle();
-  app.submit('simpleGoalForm', { goal: 1000, days: 20 });
+  app.submit('simpleGoalForm', { goal: 1000 });
   app.submit('simpleCollectionForm', { collection: 200 });
   const priorKey = app.key();
   app.context.refreshSimpleMonth(new Date(2099, 1, 1));

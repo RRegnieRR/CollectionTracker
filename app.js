@@ -940,14 +940,17 @@ let simpleStorageVersion;
 
 function normaliseSimpleRecord(saved, now) {
   const goal = Math.round(amount(saved?.goal) * 100) / 100;
-  const days = Math.max(1, Math.min(31, Math.round(amount(saved?.days) || new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate())));
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const entries = saved?.entries && typeof saved.entries === 'object' && !Array.isArray(saved.entries) ? saved.entries : {};
   return { goal, days, collected: Math.round(amount(saved?.collected) * 100) / 100, entries };
 }
 
 function refreshSimpleMonth(now = new Date()) {
   const month = now.getFullYear() + '-' + (now.getMonth() + 1);
-  if (month === simpleMonth) return;
+  if (month === simpleMonth) {
+    renderSimpleTotals(now);
+    return;
+  }
   simpleMonth = month;
   simpleRecord = normaliseSimpleRecord(null, now);
   simpleStorageVersion = null;
@@ -957,17 +960,28 @@ function refreshSimpleMonth(now = new Date()) {
   } catch { /* Use an empty month when storage is unavailable. */ }
   $('simpleMonth').textContent = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   simpleGoalForm.elements.goal.value = simpleRecord.goal || '';
-  simpleGoalForm.elements.days.value = simpleRecord.days;
   simpleCollectionForm.reset();
   $('simpleStatus').textContent = '';
-  renderSimpleTotals();
+  renderSimpleTotals(now);
 }
 
-function renderSimpleTotals() {
+function renderSimpleTotals(now = new Date()) {
   const { goal, days, collected } = simpleRecord;
-  $('simpleDaily').textContent = goal ? money(goal / days) + ' / day' : 'Enter a monthly goal';
-  $('simpleProgress').textContent = money(collected) + ' collected'
-    + (goal ? ' · ' + money(Math.max(0, goal - collected)) + ' left' : '');
+  const daily = Math.ceil(goal / days * 100) / 100;
+  const today = amount(simpleRecord.entries[`${simpleMonth}-${now.getDate()}`]);
+  const progress = goal ? Math.min(100, collected / goal * 100) : 0;
+  const completed = goal > 0 && collected >= goal;
+  $('simpleDaily').textContent = goal ? money(daily) + ' / day' : 'Set your goal above';
+  $('simpleTodayMeter').value = daily ? Math.min(100, today / daily * 100) : 0;
+  $('simpleTodayGuide').textContent = completed ? '✓ Monthly goal reached!'
+    : !goal ? 'Then add collections as they come in.'
+    : today >= daily ? '✓ Daily target reached!'
+    : money(Math.max(0, daily - today)) + ' left today';
+  $('simpleMonthMeter').value = progress;
+  $('simplePercent').textContent = completed ? '✓ 100%' : (progress < 100 ? Math.floor(progress) : 100) + '%';
+  $('simpleCollected').textContent = money(collected);
+  $('simpleRemaining').textContent = goal ? money(Math.max(0, goal - collected)) : '—';
+  $('simpleTracker').classList.toggle('simple-goal-reached', completed);
 }
 
 function saveSimpleRecord(record) {
@@ -992,7 +1006,7 @@ function showTrackerMode() {
   $('simpleToggle').setAttribute('aria-pressed', String(simpleMode));
   $('simpleTracker').hidden = !simpleMode;
   $('detailedTracker').hidden = simpleMode;
-  $('settingsButton').title = simpleMode ? 'Edit your monthly goal and days' : 'Settings';
+  $('settingsButton').title = simpleMode ? 'Edit your monthly goal' : 'Settings';
   if (simpleMode) refreshSimpleMonth();
 }
 
@@ -1003,14 +1017,12 @@ $('simpleToggle').addEventListener('click', () => {
 });
 simpleGoalForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const { goal, days } = simpleGoalForm.elements;
+  const { goal } = simpleGoalForm.elements;
   const nextGoal = goal.valueAsNumber;
-  const nextDays = days.valueAsNumber;
-  if (!Number.isFinite(nextGoal) || nextGoal <= 0 || !Number.isInteger(nextDays) || nextDays < 1 || nextDays > 31) return;
+  if (!Number.isFinite(nextGoal) || nextGoal <= 0) return;
   refreshSimpleMonth();
-  if (saveSimpleRecord({ ...simpleRecord, goal: Math.round(nextGoal * 100) / 100, days: nextDays })) {
+  if (saveSimpleRecord({ ...simpleRecord, goal: Math.round(nextGoal * 100) / 100 })) {
     goal.value = nextGoal;
-    days.value = nextDays;
     $('simpleStatus').textContent = 'Goal saved.';
   }
 });
