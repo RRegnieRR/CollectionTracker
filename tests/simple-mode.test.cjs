@@ -29,7 +29,11 @@ function loadSimple(seed = {}) {
     "const money = (value) => '$' + amount(value).toFixed(2);\n" + source.slice(source.indexOf('const SIMPLE_KEY =')), context);
   function toggle() { node('simpleToggle').listeners.click(); }
   function submit(id, values) {
-    Object.entries(values).forEach(([key, value]) => { node(id).elements[key].valueAsNumber = value; });
+    Object.entries(values).forEach(([key, value]) => {
+      node(id).elements[key].valueAsNumber = Number(value);
+      node(id).elements[key].value = String(value);
+    });
+    if (id === 'simpleCollectionForm') node(id).elements.collection.value = String(values.collection);
     node(id).listeners.submit({ preventDefault() {} });
   }
   return { context, storage, node, toggle, submit, record: () => JSON.parse(vm.runInContext('JSON.stringify(simpleRecord)', context)),
@@ -98,6 +102,20 @@ test('each month starts fresh while prior monthly records remain stored', () => 
   assert.equal(app.record().collected, 0);
   assert.equal(app.record().days, 28);
   assert.equal(JSON.parse(app.storage.get(priorKey)).collected, 200);
+});
+
+test('simple collection input applies signed corrections without allowing negative totals', () => {
+  const app = loadSimple();
+  app.toggle();
+  app.submit('simpleGoalForm', { goal: 1000 });
+  app.submit('simpleCollectionForm', { collection: '100' });
+  app.submit('simpleCollectionForm', { collection: '-35.25' });
+  assert.equal(app.record().collected, 64.75);
+  assert.equal(Object.values(app.record().entries)[0], 64.75);
+  assert.equal(app.node('simpleCollectionForm').elements.collection.value, '');
+  app.submit('simpleCollectionForm', { collection: '-100' });
+  assert.equal(app.record().collected, 64.75);
+  assert.match(app.node('simpleStatus').textContent, /cannot reduce/);
 });
 
 test('failed storage and stale tabs do not discard typed collections or overwrite saved totals', () => {

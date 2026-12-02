@@ -1028,13 +1028,24 @@ simpleGoalForm.addEventListener('submit', (event) => {
 });
 simpleCollectionForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const collection = simpleCollectionForm.elements.collection.valueAsNumber;
-  if (!Number.isFinite(collection) || collection <= 0) return;
+  const rawCollection = simpleCollectionForm.elements.collection.value.trim().replace(/[$,\s]/g, '');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawCollection)) {
+    $('simpleStatus').textContent = 'Enter an amount like 250 or -25.';
+    return;
+  }
+  const collection = Math.round(Number(rawCollection) * 100);
+  if (!Number.isFinite(collection) || collection === 0) return;
   const now = new Date();
   refreshSimpleMonth(now);
-  const collected = (Math.round(simpleRecord.collected * 100) + Math.round(collection * 100)) / 100;
+  const dayTotal = Math.round(amount(simpleRecord.entries[`${simpleMonth}-${now.getDate()}`]) * 100) + collection;
+  const collectedCents = Math.round(simpleRecord.collected * 100) + collection;
+  if (dayTotal < 0 || collectedCents < 0) {
+    $('simpleStatus').textContent = 'The amount cannot reduce collections below $0.';
+    return;
+  }
+  const collected = collectedCents / 100;
   const day = `${simpleMonth}-${now.getDate()}`;
-  const entries = { ...simpleRecord.entries, [day]: (Math.round(amount(simpleRecord.entries[day]) * 100) + Math.round(collection * 100)) / 100 };
+  const entries = { ...simpleRecord.entries, [day]: dayTotal / 100 };
   if (saveSimpleRecord({ ...simpleRecord, collected, entries })) {
     simpleCollectionForm.reset();
     $('simpleStatus').textContent = 'Collection added.';
