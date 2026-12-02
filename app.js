@@ -690,7 +690,10 @@ function closeTodayEditor(commit) {
   render();
 }
 
-$('settingsButton').addEventListener('click', openSettings);
+$('settingsButton').addEventListener('click', () => {
+  if (simpleMode) simpleGoalForm.elements.goal.focus();
+  else openSettings();
+});
 $('planHoursButton').addEventListener('click', () => {
   openSettings();
   selectSettingsTab($('scheduleTab'));
@@ -924,4 +927,108 @@ render();
 save();
 setInterval(() => {
   if ($('settingsModal').hidden && $('todayEditor').style.display !== 'block') render();
+}, 60000);
+
+const SIMPLE_KEY = 'collection-tracker-simple';
+const simpleGoalForm = $('simpleGoalForm');
+const simpleCollectionForm = $('simpleCollectionForm');
+let simpleMode = false;
+try { simpleMode = localStorage.getItem(SIMPLE_KEY + '-mode') === 'true'; } catch { /* Default to detailed mode. */ }
+let simpleMonth;
+let simpleRecord;
+let simpleStorageVersion;
+
+function normaliseSimpleRecord(saved, now) {
+  const goal = Math.round(amount(saved?.goal) * 100) / 100;
+  const days = Math.max(1, Math.min(31, Math.round(amount(saved?.days) || new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate())));
+  const entries = saved?.entries && typeof saved.entries === 'object' && !Array.isArray(saved.entries) ? saved.entries : {};
+  return { goal, days, collected: Math.round(amount(saved?.collected) * 100) / 100, entries };
+}
+
+function refreshSimpleMonth(now = new Date()) {
+  const month = now.getFullYear() + '-' + (now.getMonth() + 1);
+  if (month === simpleMonth) return;
+  simpleMonth = month;
+  simpleRecord = normaliseSimpleRecord(null, now);
+  simpleStorageVersion = null;
+  try {
+    simpleStorageVersion = localStorage.getItem(SIMPLE_KEY + '-' + month);
+    simpleRecord = normaliseSimpleRecord(JSON.parse(simpleStorageVersion), now);
+  } catch { /* Use an empty month when storage is unavailable. */ }
+  $('simpleMonth').textContent = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  simpleGoalForm.elements.goal.value = simpleRecord.goal || '';
+  simpleGoalForm.elements.days.value = simpleRecord.days;
+  simpleCollectionForm.reset();
+  $('simpleStatus').textContent = '';
+  renderSimpleTotals();
+}
+
+function renderSimpleTotals() {
+  const { goal, days, collected } = simpleRecord;
+  $('simpleDaily').textContent = goal ? money(goal / days) + ' / day' : 'Enter a monthly goal';
+  $('simpleProgress').textContent = money(collected) + ' collected'
+    + (goal ? ' · ' + money(Math.max(0, goal - collected)) + ' left' : '');
+}
+
+function saveSimpleRecord(record) {
+  try {
+    if (localStorage.getItem(SIMPLE_KEY + '-' + simpleMonth) !== simpleStorageVersion) {
+      $('simpleStatus').textContent = 'Changed in another tab. Reload before adding more.';
+      return false;
+    }
+    const nextVersion = JSON.stringify(record);
+    localStorage.setItem(SIMPLE_KEY + '-' + simpleMonth, nextVersion);
+    simpleStorageVersion = nextVersion;
+  } catch {
+    $('simpleStatus').textContent = 'Could not save on this device.';
+    return false;
+  }
+  simpleRecord = record;
+  renderSimpleTotals();
+  return true;
+}
+
+function showTrackerMode() {
+  $('simpleToggle').setAttribute('aria-pressed', String(simpleMode));
+  $('simpleTracker').hidden = !simpleMode;
+  $('detailedTracker').hidden = simpleMode;
+  $('settingsButton').title = simpleMode ? 'Edit your monthly goal and days' : 'Settings';
+  if (simpleMode) refreshSimpleMonth();
+}
+
+$('simpleToggle').addEventListener('click', () => {
+  simpleMode = !simpleMode;
+  showTrackerMode();
+  try { localStorage.setItem(SIMPLE_KEY + '-mode', String(simpleMode)); } catch { /* Keep the current view. */ }
+});
+simpleGoalForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { goal, days } = simpleGoalForm.elements;
+  const nextGoal = goal.valueAsNumber;
+  const nextDays = days.valueAsNumber;
+  if (!Number.isFinite(nextGoal) || nextGoal <= 0 || !Number.isInteger(nextDays) || nextDays < 1 || nextDays > 31) return;
+  refreshSimpleMonth();
+  if (saveSimpleRecord({ ...simpleRecord, goal: Math.round(nextGoal * 100) / 100, days: nextDays })) {
+    goal.value = nextGoal;
+    days.value = nextDays;
+    $('simpleStatus').textContent = 'Goal saved.';
+  }
+});
+simpleCollectionForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const collection = simpleCollectionForm.elements.collection.valueAsNumber;
+  if (!Number.isFinite(collection) || collection <= 0) return;
+  const now = new Date();
+  refreshSimpleMonth(now);
+  const collected = (Math.round(simpleRecord.collected * 100) + Math.round(collection * 100)) / 100;
+  const day = `${simpleMonth}-${now.getDate()}`;
+  const entries = { ...simpleRecord.entries, [day]: (Math.round(amount(simpleRecord.entries[day]) * 100) + Math.round(collection * 100)) / 100 };
+  if (saveSimpleRecord({ ...simpleRecord, collected, entries })) {
+    simpleCollectionForm.reset();
+    $('simpleStatus').textContent = 'Collection added.';
+  }
+});
+showTrackerMode();
+setInterval(() => {
+  if (simpleMode) refreshSimpleMonth();
 }, 60000);
