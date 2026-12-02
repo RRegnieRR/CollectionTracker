@@ -26,7 +26,12 @@ function loadSimple(seed = {}) {
   });
   vm.runInContext("const $ = (id) => document.getElementById(id);\n" +
     source.slice(source.indexOf('function amount('), source.indexOf('function readData(')) +
-    "const money = (value) => '$' + amount(value).toFixed(2);\n" + source.slice(source.indexOf('const SIMPLE_KEY =')), context);
+    "const money = (value) => '$' + amount(value).toFixed(2);\n" +
+    "const dateKey = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;\nconst monthKey = (date) => `${date.getFullYear()}-${date.getMonth()}`;\n" +
+    source.slice(source.indexOf('function observedFixed('), source.indexOf('const maxTierForSixOrFewerHours')) +
+    source.slice(source.indexOf('function automaticWorkdays('), source.indexOf('function updateWorkdaysSummary(')) +
+    source.slice(source.indexOf('function workdayCounts('), source.indexOf('function recommendHours(')) +
+    source.slice(source.indexOf('const SIMPLE_KEY =')), context);
   function toggle() { node('simpleToggle').listeners.click(); }
   function submit(id, values) {
     Object.entries(values).forEach(([key, value]) => {
@@ -58,7 +63,7 @@ test('calendar days are automatic and replace previous manual day counts without
   app.toggle();
   app.submit('simpleGoalForm', { goal: 10000 });
   const now = new Date();
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  const daysLeft = app.context.workdayCounts(now, now).remainingDays;
   assert.equal(app.node('simpleDaily').textContent, '$' + (Math.ceil(10000 / daysLeft * 100) / 100).toFixed(2) + ' / day');
   assert.equal(app.record().goal, 10000);
   for (const [year, month, expected] of [[2026, 11, 31], [2027, 1, 28], [2028, 1, 29], [2027, 3, 30]]) {
@@ -70,15 +75,16 @@ test('calendar days are automatic and replace previous manual day counts without
   assert.ok(!html.slice(html.indexOf('id="simpleTracker"'), html.indexOf('id="detailedTracker"')).includes('name="days"'));
 });
 
-test('daily target divides the remaining monthly goal by calendar days left, including today', () => {
+test('daily target uses remaining automatic workdays, excluding holidays and weekends', () => {
   const { context, node } = loadSimple();
   const now = new Date(2026, 11, 2);
   vm.runInContext('simpleMonth = "2026-12"; simpleRecord = { goal: 9424, days: 31, collected: 0, entries: {} };', context);
   context.renderSimpleTotals(now);
-  assert.equal(node('simpleDaily').textContent, '$314.14 / day');
+  assert.equal(node('simpleDaily').textContent, '$471.20 / day');
+  assert.equal(node('simpleWorkdaysLabel').textContent, '20 workdays left this month');
   vm.runInContext('simpleRecord.collected = 200', context);
   context.renderSimpleTotals(now);
-  assert.equal(node('simpleDaily').textContent, '$307.47 / day');
+  assert.equal(node('simpleDaily').textContent, '$461.20 / day');
 });
 
 test('collection additions preserve cents and daily records across reloads and mode switches', () => {

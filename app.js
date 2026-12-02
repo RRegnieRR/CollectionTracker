@@ -966,8 +966,9 @@ function refreshSimpleMonth(now = new Date()) {
 }
 
 function renderSimpleTotals(now = new Date()) {
-  const { goal, days, collected } = simpleRecord;
-  const remainingDays = Math.max(1, days - now.getDate() + 1);
+  const { goal, collected } = simpleRecord;
+  const period = workdayCounts(now, now);
+  const remainingDays = period.remainingDays;
   const daily = Math.ceil(Math.max(0, goal - collected) / remainingDays * 100) / 100;
   const today = amount(simpleRecord.entries[`${simpleMonth}-${now.getDate()}`]);
   const progress = goal ? Math.min(100, collected / goal * 100) : 0;
@@ -976,8 +977,10 @@ function renderSimpleTotals(now = new Date()) {
   $('simpleTodayMeter').value = daily ? Math.min(100, today / daily * 100) : 0;
   $('simpleTodayGuide').textContent = completed ? '✓ Monthly goal reached!'
     : !goal ? 'Then add collections as they come in.'
+    : !isWorkday(now) ? `${remainingDays} workdays left · Today is not a workday`
     : today >= daily ? '✓ Daily target reached!'
     : money(Math.max(0, daily - today)) + ' left today';
+  $('simpleWorkdaysLabel').textContent = `${remainingDays} workdays left this month`;
   $('simpleMonthMeter').value = progress;
   $('simplePercent').textContent = completed ? '✓ 100%' : (progress < 100 ? Math.floor(progress) : 100) + '%';
   $('simpleCollected').textContent = money(collected);
